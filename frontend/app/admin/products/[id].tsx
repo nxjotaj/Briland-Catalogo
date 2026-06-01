@@ -18,6 +18,7 @@ import { COLORS, LAYOUT } from '@/src/constants';
 import { Button, Input, ImageUploader, Loading } from '@/src/components';
 import { apiService } from '@/src/services/api';
 import { Product, Category } from '@/src/types';
+import { showAlert } from '@/src/utils/alert';
 
 export default function ProductFormScreen() {
   const { id } = useLocalSearchParams();
@@ -67,25 +68,26 @@ export default function ProductFormScreen() {
 
   const handleSave = async () => {
     if (!formData.nome || !formData.sku || !formData.categoria_id) {
-      Alert.alert('Erro', 'Preencha os campos obrigatórios: Nome, SKU e Categoria');
+      showAlert('Campos obrigatórios', 'Preencha: Nome, SKU e Categoria');
       return;
     }
 
     try {
       setSaving(true);
       if (isNew) {
-        await apiService.createProduct(formData);
-        Alert.alert('Sucesso', 'Produto criado com sucesso!', [
-          { text: 'OK', onPress: () => router.back() },
-        ]);
+        const result = await apiService.createProduct(formData);
+        console.log('Produto criado:', result.id);
+        showAlert('Sucesso', 'Produto criado com sucesso!');
+        router.back();
       } else {
-        await apiService.updateProduct(id as string, formData);
-        Alert.alert('Sucesso', 'Produto atualizado com sucesso!', [
-          { text: 'OK', onPress: () => router.back() },
-        ]);
+        const result = await apiService.updateProduct(id as string, formData);
+        console.log('Produto atualizado:', result.id);
+        showAlert('Sucesso', 'Produto atualizado com sucesso!');
+        router.back();
       }
-    } catch (error) {
-      Alert.alert('Erro', 'Não foi possível salvar o produto');
+    } catch (error: any) {
+      console.error('Erro ao salvar:', error);
+      showAlert('Erro', error?.message || 'Não foi possível salvar o produto');
     } finally {
       setSaving(false);
     }

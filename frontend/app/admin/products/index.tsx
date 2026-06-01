@@ -47,25 +47,20 @@ export default function AdminProductsScreen() {
   };
 
   const handleDelete = (product: Product) => {
-    Alert.alert(
+    showConfirm(
       'Excluir Produto',
       `Tem certeza que deseja excluir "${product.nome}"?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Excluir',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await apiService.deleteProduct(product.id);
-              await loadProducts();
-              Alert.alert('Sucesso', 'Produto excluído com sucesso');
-            } catch (error) {
-              Alert.alert('Erro', 'Não foi possível excluir o produto');
-            }
-          },
-        },
-      ]
+      async () => {
+        try {
+          await apiService.deleteProduct(product.id);
+          await loadProducts();
+          showAlert('Sucesso', 'Produto excluído com sucesso');
+        } catch (error) {
+          showAlert('Erro', 'Não foi possível excluir o produto');
+        }
+      },
+      undefined,
+      { confirmText: 'Excluir', destructive: true }
     );
   };
 

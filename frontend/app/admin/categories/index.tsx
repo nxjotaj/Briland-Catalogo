@@ -20,6 +20,7 @@ import { Button, Input, Loading } from '@/src/components';
 import { apiService } from '@/src/services/api';
 import { Category } from '@/src/types';
 import { useAuth } from '@/src/contexts/AuthContext';
+import { showAlert, showConfirm } from '@/src/utils/alert';
 
 export default function AdminCategoriesScreen() {
   const { user, loading: authLoading } = useAuth();
@@ -63,7 +64,7 @@ export default function AdminCategoriesScreen() {
 
   const handleSave = async () => {
     if (!formData.nome.trim()) {
-      Alert.alert('Erro', 'Nome da categoria é obrigatório');
+      showAlert('Erro', 'Nome da categoria é obrigatório');
       return;
     }
 
@@ -75,31 +76,27 @@ export default function AdminCategoriesScreen() {
       }
       setShowModal(false);
       await loadCategories();
-      Alert.alert('Sucesso', `Categoria ${editingCategory ? 'atualizada' : 'criada'} com sucesso!`);
+      showAlert('Sucesso', `Categoria ${editingCategory ? 'atualizada' : 'criada'} com sucesso!`);
     } catch (error) {
-      Alert.alert('Erro', 'Não foi possível salvar a categoria');
+      showAlert('Erro', 'Não foi possível salvar a categoria');
     }
   };
 
   const handleDelete = (category: Category) => {
-    Alert.alert(
+    showConfirm(
       'Excluir Categoria',
       `Tem certeza que deseja excluir "${category.nome}"?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Excluir',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await apiService.deleteCategory(category.id);
-              await loadCategories();
-            } catch (error) {
-              Alert.alert('Erro', 'Não foi possível excluir');
-            }
-          },
-        },
-      ]
+      async () => {
+        try {
+          await apiService.deleteCategory(category.id);
+          await loadCategories();
+          showAlert('Sucesso', 'Categoria excluída');
+        } catch (error) {
+          showAlert('Erro', 'Não foi possível excluir');
+        }
+      },
+      undefined,
+      { confirmText: 'Excluir', destructive: true }
     );
   };
 

@@ -16,6 +16,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, LAYOUT } from '@/src/constants';
 import { Button, Input } from '@/src/components';
 import { useAuth } from '@/src/contexts/AuthContext';
+import { showAlert } from '@/src/utils/alert';
 
 export default function RegisterScreen() {
   const { register } = useAuth();
@@ -33,19 +34,18 @@ export default function RegisterScreen() {
   const [showPassword, setShowPassword] = useState(false);
 
   const handleRegister = async () => {
-    // Validation
     if (!formData.nome || !formData.email || !formData.telefone || !formData.password) {
-      Alert.alert('Erro', 'Por favor, preencha os campos obrigatórios');
+      showAlert('Erro', 'Por favor, preencha os campos obrigatórios');
       return;
     }
 
     if (formData.password !== formData.confirmPassword) {
-      Alert.alert('Erro', 'As senhas não coincidem');
+      showAlert('Erro', 'As senhas não coincidem');
       return;
     }
 
     if (formData.password.length < 6) {
-      Alert.alert('Erro', 'A senha deve ter pelo menos 6 caracteres');
+      showAlert('Erro', 'A senha deve ter pelo menos 6 caracteres');
       return;
     }
 
@@ -59,18 +59,13 @@ export default function RegisterScreen() {
         telefone: formData.telefone,
       });
 
-      Alert.alert(
+      showAlert(
         'Cadastro Realizado!',
-        'Seu cadastro foi enviado para aprovação. Você receberá um email assim que for aprovado.',
-        [
-          {
-            text: 'OK',
-            onPress: () => router.replace('/auth/login'),
-          },
-        ]
+        'Seu cadastro foi enviado para aprovação. Você receberá um email assim que for aprovado.'
       );
+      router.replace('/auth/login');
     } catch (error) {
-      Alert.alert('Erro', 'Não foi possível realizar o cadastro');
+      showAlert('Erro', 'Não foi possível realizar o cadastro');
     } finally {
       setLoading(false);
     }

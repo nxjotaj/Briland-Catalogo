@@ -17,6 +17,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, LAYOUT } from '@/src/constants';
 import { Button, Input } from '@/src/components';
 import { apiService } from '@/src/services/api';
+import { showAlert } from '@/src/utils/alert';
 
 export default function ContactScreen() {
   const [formData, setFormData] = useState({
@@ -30,14 +31,14 @@ export default function ContactScreen() {
 
   const handleSubmit = async () => {
     if (!formData.nome || !formData.email || !formData.mensagem) {
-      Alert.alert('Erro', 'Por favor, preencha os campos obrigatórios');
+      showAlert('Erro', 'Por favor, preencha os campos obrigatórios');
       return;
     }
 
     try {
       setLoading(true);
       await apiService.sendContact(formData);
-      Alert.alert('Sucesso', 'Mensagem enviada com sucesso! Entraremos em contato em breve.');
+      showAlert('Sucesso', 'Mensagem enviada com sucesso! Entraremos em contato em breve.');
       setFormData({
         nome: '',
         empresa: '',
@@ -46,7 +47,7 @@ export default function ContactScreen() {
         mensagem: '',
       });
     } catch (error) {
-      Alert.alert('Erro', 'Não foi possível enviar a mensagem');
+      showAlert('Erro', 'Não foi possível enviar a mensagem');
     } finally {
       setLoading(false);
     }

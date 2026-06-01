@@ -7,22 +7,22 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, LAYOUT } from '@/src/constants';
 import { Button } from '@/src/components';
 import { useAuth } from '@/src/contexts/AuthContext';
+import { showConfirm } from '@/src/utils/alert';
 
 export default function ProfileScreen() {
   const { user, logout, isAuthenticated, isVisitor } = useAuth();
 
   const handleLogout = () => {
-    Alert.alert('Sair', 'Tem certeza que deseja sair?', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Sair',
-        style: 'destructive',
-        onPress: async () => {
-          await logout();
-          router.replace('/home');
-        },
+    showConfirm(
+      'Sair',
+      'Tem certeza que deseja sair?',
+      async () => {
+        await logout();
+        router.replace('/home');
       },
-    ]);
+      undefined,
+      { confirmText: 'Sair', destructive: true }
+    );
   };
 
   if (!isAuthenticated && !isVisitor) {

@@ -16,6 +16,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, LAYOUT } from '@/src/constants';
 import { Button, Input } from '@/src/components';
 import { useAuth } from '@/src/contexts/AuthContext';
+import { showAlert } from '@/src/utils/alert';
 
 export default function LoginScreen() {
   const { login, setVisitorMode } = useAuth();
@@ -27,7 +28,7 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     if (!email || !password) {
-      Alert.alert('Erro', 'Por favor, preencha todos os campos');
+      showAlert('Erro', 'Por favor, preencha todos os campos');
       return;
     }
 
@@ -35,8 +36,8 @@ export default function LoginScreen() {
       setLoading(true);
       await login(email, password);
       router.replace('/home');
-    } catch (error) {
-      Alert.alert('Erro', 'Email ou senha inválidos');
+    } catch (error: any) {
+      showAlert('Erro', error?.message || 'Email ou senha inválidos');
     } finally {
       setLoading(false);
     }

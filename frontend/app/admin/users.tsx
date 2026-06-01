@@ -17,6 +17,7 @@ import { Loading } from '@/src/components';
 import { apiService } from '@/src/services/api';
 import { User } from '@/src/types';
 import { useAuth } from '@/src/contexts/AuthContext';
+import { showAlert, showConfirm } from '@/src/utils/alert';
 
 type FilterType = 'pending' | 'approved' | 'rejected' | 'all';
 
@@ -49,73 +50,60 @@ export default function AdminUsersScreen() {
   };
 
   const handleApprove = (user: User) => {
-    Alert.alert(
+    showConfirm(
       'Aprovar Cadastro',
       `Aprovar acesso de ${user.nome}?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Aprovar',
-          onPress: async () => {
-            try {
-              await apiService.approveUser(user.id);
-              await loadUsers();
-              Alert.alert('Sucesso', `${user.nome} foi aprovado!`);
-            } catch (error) {
-              Alert.alert('Erro', 'Não foi possível aprovar o usuário');
-            }
-          },
-        },
-      ]
+      async () => {
+        try {
+          await apiService.approveUser(user.id);
+          await loadUsers();
+          showAlert('Sucesso', `${user.nome} foi aprovado!`);
+        } catch (error) {
+          showAlert('Erro', 'Não foi possível aprovar o usuário');
+        }
+      },
+      undefined,
+      { confirmText: 'Aprovar' }
     );
   };
 
   const handleReject = (user: User) => {
-    Alert.alert(
+    showConfirm(
       'Rejeitar Cadastro',
       `Rejeitar acesso de ${user.nome}?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Rejeitar',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await apiService.rejectUser(user.id);
-              await loadUsers();
-              Alert.alert('Cadastro Rejeitado', `${user.nome} foi rejeitado`);
-            } catch (error) {
-              Alert.alert('Erro', 'Não foi possível rejeitar o usuário');
-            }
-          },
-        },
-      ]
+      async () => {
+        try {
+          await apiService.rejectUser(user.id);
+          await loadUsers();
+          showAlert('Rejeitado', `${user.nome} foi rejeitado`);
+        } catch (error) {
+          showAlert('Erro', 'Não foi possível rejeitar o usuário');
+        }
+      },
+      undefined,
+      { confirmText: 'Rejeitar', destructive: true }
     );
   };
 
   const handleDelete = (user: User) => {
     if (user.role === 'admin') {
-      Alert.alert('Atenção', 'Não é possível excluir administradores');
+      showAlert('Atenção', 'Não é possível excluir administradores');
       return;
     }
-    Alert.alert(
+    showConfirm(
       'Excluir Usuário',
       `Tem certeza que deseja excluir ${user.nome}?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Excluir',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await apiService.deleteUser(user.id);
-              await loadUsers();
-            } catch (error) {
-              Alert.alert('Erro', 'Não foi possível excluir');
-            }
-          },
-        },
-      ]
+      async () => {
+        try {
+          await apiService.deleteUser(user.id);
+          await loadUsers();
+          showAlert('Sucesso', 'Usuário excluído');
+        } catch (error) {
+          showAlert('Erro', 'Não foi possível excluir');
+        }
+      },
+      undefined,
+      { confirmText: 'Excluir', destructive: true }
     );
   };
 
