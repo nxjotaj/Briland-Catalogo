@@ -12,6 +12,7 @@ import { Category } from '@/src/types';
 export default function CategoriesScreen() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     loadCategories();
@@ -20,10 +21,21 @@ export default function CategoriesScreen() {
   const loadCategories = async () => {
     try {
       setLoading(true);
-      const data = await apiService.getCategories();
+      setLoadError(null);
+      const [allCategories, products] = await Promise.all([
+        apiService.getCategories(),
+        apiService.getProducts(),
+      ]);
+      const categoryIdsWithProducts = new Set(
+        products.map((p) => p.categoria_id).filter(Boolean)
+      );
+      const data = allCategories.filter((c) => categoryIdsWithProducts.has(c.id));
       setCategories(data);
     } catch (error) {
-      console.error('Error loading categories:', error);
+      const message =
+        error instanceof Error ? error.message : 'Não foi possível carregar as categorias';
+      setLoadError(message);
+      console.warn('Error loading categories:', error);
     } finally {
       setLoading(false);
     }
@@ -51,16 +63,34 @@ export default function CategoriesScreen() {
         </SafeAreaView>
       </LinearGradient>
 
+      {loadError ? (
+        <View style={styles.errorBox}>
+          <Text style={styles.errorText}>{loadError}</Text>
+          <TouchableOpacity style={styles.retryButton} onPress={loadCategories}>
+            <Text style={styles.retryText}>Tentar novamente</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
       <FlatList
         data={categories}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
+        ListEmptyComponent={
+          !loading && !loadError ? (
+            <Text style={styles.emptyText}>
+              Nenhuma linha com produtos cadastrados no momento.
+            </Text>
+          ) : null
+        }
         renderItem={({ item }) => (
           <CategoryCard
             category={item}
             onPress={() => {
-              // Navigate to products filtered by category
-              router.push('/products/search');
+              router.push({
+                pathname: '/products/search',
+                params: { categoryId: item.id, categoryName: item.nome },
+              });
             }}
           />
         )}
@@ -98,5 +128,31 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: LAYOUT.spacing.lg,
+  },
+  errorBox: {
+    margin: LAYOUT.spacing.lg,
+    padding: LAYOUT.spacing.md,
+    backgroundColor: COLORS.white,
+    borderRadius: LAYOUT.borderRadius.md,
+  },
+  errorText: {
+    color: COLORS.error,
+    marginBottom: LAYOUT.spacing.sm,
+  },
+  retryButton: {
+    alignSelf: 'flex-start',
+    paddingVertical: LAYOUT.spacing.sm,
+    paddingHorizontal: LAYOUT.spacing.md,
+    backgroundColor: COLORS.primary,
+    borderRadius: LAYOUT.borderRadius.sm,
+  },
+  retryText: {
+    color: COLORS.white,
+    fontWeight: '600',
+  },
+  emptyText: {
+    textAlign: 'center',
+    color: COLORS.textSecondary,
+    marginTop: LAYOUT.spacing.xl,
   },
 });

@@ -57,6 +57,7 @@ export default function RegisterScreen() {
         empresa: formData.empresa,
         cnpj: formData.cnpj,
         telefone: formData.telefone,
+        password: formData.password,
       });
 
       showAlert(
@@ -64,8 +65,9 @@ export default function RegisterScreen() {
         'Seu cadastro foi enviado para aprovação. Você receberá um email assim que for aprovado.'
       );
       router.replace('/auth/login');
-    } catch (error) {
-      showAlert('Erro', 'Não foi possível realizar o cadastro');
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Não foi possível realizar o cadastro';
+      showAlert('Erro', message);
     } finally {
       setLoading(false);
     }

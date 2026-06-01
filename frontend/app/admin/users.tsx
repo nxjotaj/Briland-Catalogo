@@ -1,12 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  Alert,
   RefreshControl,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, Redirect } from 'expo-router';
@@ -27,6 +27,7 @@ export default function AdminUsersScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<FilterType>('pending');
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     if (authLoading) return;
@@ -107,9 +108,23 @@ export default function AdminUsersScreen() {
     );
   };
 
-  const filteredUsers = filter === 'all'
-    ? users
-    : users.filter(u => u.status === filter);
+  const filteredUsers = useMemo(() => {
+    const byStatus =
+      filter === 'all' ? users : users.filter((u) => u.status === filter);
+
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return byStatus;
+
+    return byStatus.filter((u) => {
+      const haystack = [u.nome, u.email, u.empresa, u.cnpj, u.telefone]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .replace(/[.\-/]/g, '');
+      const qNorm = q.replace(/[.\-/]/g, '');
+      return haystack.includes(qNorm);
+    });
+  }, [users, filter, searchQuery]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -160,6 +175,23 @@ export default function AdminUsersScreen() {
           )}
         </SafeAreaView>
       </LinearGradient>
+
+      <View style={styles.searchBox}>
+        <MaterialIcons name="search" size={22} color={COLORS.textSecondary} />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Buscar por nome, empresa, e-mail, CNPJ..."
+          placeholderTextColor={COLORS.textLight}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          autoCapitalize="none"
+        />
+        {searchQuery.length > 0 && (
+          <TouchableOpacity onPress={() => setSearchQuery('')}>
+            <MaterialIcons name="close" size={20} color={COLORS.textSecondary} />
+          </TouchableOpacity>
+        )}
+      </View>
 
       <View style={styles.filters}>
         {(['pending', 'approved', 'rejected', 'all'] as FilterType[]).map((f) => (
@@ -272,7 +304,11 @@ export default function AdminUsersScreen() {
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <MaterialIcons name="people-outline" size={64} color={COLORS.textLight} />
-            <Text style={styles.emptyText}>Nenhum usuário {filter !== 'all' && getStatusLabel(filter).toLowerCase()}</Text>
+            <Text style={styles.emptyText}>
+              {searchQuery
+                ? 'Nenhum usuário encontrado para esta busca'
+                : `Nenhum usuário ${filter !== 'all' ? getStatusLabel(filter).toLowerCase() : ''}`}
+            </Text>
           </View>
         }
       />
@@ -297,6 +333,24 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   alertText: { fontSize: 12, fontWeight: '600', color: COLORS.primary },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+    marginHorizontal: LAYOUT.spacing.lg,
+    marginTop: LAYOUT.spacing.md,
+    paddingHorizontal: LAYOUT.spacing.md,
+    borderRadius: LAYOUT.borderRadius.md,
+    borderWidth: 1,
+    borderColor: COLORS.lightGray,
+    minHeight: 48,
+  },
+  searchInput: {
+    flex: 1,
+    marginLeft: LAYOUT.spacing.sm,
+    fontSize: 14,
+    color: COLORS.textPrimary,
+  },
   filters: {
     flexDirection: 'row',
     paddingHorizontal: LAYOUT.spacing.lg,

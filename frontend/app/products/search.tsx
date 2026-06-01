@@ -8,7 +8,7 @@ import {
   FlatList,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, LAYOUT } from '@/src/constants';
@@ -19,10 +19,19 @@ import { Product } from '@/src/types';
 
 export default function SearchProductsScreen() {
   const { isAuthenticated } = useAuth();
+  const { categoryId, categoryName } = useLocalSearchParams<{
+    categoryId?: string;
+    categoryName?: string;
+  }>();
+  const activeCategoryId = typeof categoryId === 'string' ? categoryId : undefined;
+  const activeCategoryName =
+    typeof categoryName === 'string' ? decodeURIComponent(categoryName) : undefined;
+
   const [searchQuery, setSearchQuery] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
   const [filteredProducts, setFilteredProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedFilter, setSelectedFilter] = useState<string | null>(null);
 
   useEffect(() => {
@@ -31,16 +40,20 @@ export default function SearchProductsScreen() {
 
   useEffect(() => {
     filterProducts();
-  }, [searchQuery, selectedFilter, products]);
+  }, [searchQuery, selectedFilter, products, activeCategoryId]);
 
   const loadProducts = async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       const data = await apiService.getProducts();
       setProducts(data);
       setFilteredProducts(data);
     } catch (error) {
-      console.error('Error loading products:', error);
+      const message =
+        error instanceof Error ? error.message : 'Não foi possível carregar os produtos';
+      setLoadError(message);
+      console.warn('Error loading products:', error);
     } finally {
       setLoading(false);
     }
@@ -48,6 +61,10 @@ export default function SearchProductsScreen() {
 
   const filterProducts = () => {
     let filtered = [...products];
+
+    if (activeCategoryId) {
+      filtered = filtered.filter((p) => p.categoria_id === activeCategoryId);
+    }
 
     if (searchQuery) {
       filtered = filtered.filter((p) =>
@@ -81,7 +98,9 @@ export default function SearchProductsScreen() {
             <TouchableOpacity onPress={() => router.back()}>
               <MaterialIcons name="arrow-back" size={24} color={COLORS.white} />
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Pesquisar Produtos</Text>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              {activeCategoryName ?? 'Pesquisar Produtos'}
+            </Text>
             <View style={{ width: 24 }} />
           </View>
 
@@ -174,6 +193,15 @@ export default function SearchProductsScreen() {
         </SafeAreaView>
       </LinearGradient>
 
+      {loadError ? (
+        <View style={styles.errorBox}>
+          <Text style={styles.errorText}>{loadError}</Text>
+          <TouchableOpacity style={styles.retryButton} onPress={loadProducts}>
+            <Text style={styles.retryText}>Tentar novamente</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
       <FlatList
         data={filteredProducts}
         keyExtractor={(item) => item.id}
@@ -190,7 +218,11 @@ export default function SearchProductsScreen() {
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <MaterialIcons name="search-off" size={64} color={COLORS.textLight} />
-            <Text style={styles.emptyText}>Nenhum produto encontrado</Text>
+            <Text style={styles.emptyText}>
+              {activeCategoryName
+                ? `Nenhum produto em ${activeCategoryName}`
+                : 'Nenhum produto encontrado'}
+            </Text>
           </View>
         }
       />
@@ -271,5 +303,26 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: COLORS.textSecondary,
     marginTop: LAYOUT.spacing.md,
+  },
+  errorBox: {
+    margin: LAYOUT.spacing.lg,
+    padding: LAYOUT.spacing.md,
+    backgroundColor: COLORS.white,
+    borderRadius: LAYOUT.borderRadius.md,
+  },
+  errorText: {
+    color: COLORS.error,
+    marginBottom: LAYOUT.spacing.sm,
+  },
+  retryButton: {
+    alignSelf: 'flex-start',
+    paddingVertical: LAYOUT.spacing.sm,
+    paddingHorizontal: LAYOUT.spacing.md,
+    backgroundColor: COLORS.primary,
+    borderRadius: LAYOUT.borderRadius.sm,
+  },
+  retryText: {
+    color: COLORS.white,
+    fontWeight: '600',
   },
 });

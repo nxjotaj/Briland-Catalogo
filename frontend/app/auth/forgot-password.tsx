@@ -15,6 +15,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, LAYOUT } from '@/src/constants';
 import { Button, Input } from '@/src/components';
+import { apiService } from '@/src/services/api';
 
 export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState('');
@@ -28,8 +29,7 @@ export default function ForgotPasswordScreen() {
 
     try {
       setLoading(true);
-      // Mock implementation
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await apiService.resetPassword(email.trim().toLowerCase());
 
       Alert.alert(
         'Email Enviado!',

@@ -1,219 +1,166 @@
-import axios from 'axios';
 import { User, Product, Category, Contact } from '../types';
-import { storage } from '../utils/storage';
+import { withTimeout } from '../utils/with-timeout';
+import { supabase, isSupabaseConfigured } from './supabase';
+import {
+  mapUser,
+  mapCategory,
+  mapProduct,
+  mapContact,
+  productToDb,
+  DbUser,
+  DbCategory,
+  DbProduct,
+  DbContact,
+} from './mappers';
 
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || '';
+const BUCKET = 'product-images';
 
-const api = axios.create({
-  baseURL: `${BACKEND_URL}/api`,
-  timeout: 10000,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
-
-// ============== MOCK DATA ==============
-// Storage keys for mock persistence
-const MOCK_KEYS = {
-  PRODUCTS: 'mock_products',
-  CATEGORIES: 'mock_categories',
-  USERS: 'mock_users',
-  CONTACTS: 'mock_contacts',
-};
-
-const defaultCategories: Category[] = [
-  { id: '1', nome: 'Palhetas', descricao: 'Palhetas de limpador de para-brisa', imagem: '', createdAt: new Date() },
-  { id: '2', nome: 'Pneus', descricao: 'Pneus para todos os tipos de veículos', imagem: '', createdAt: new Date() },
-  { id: '3', nome: 'Acessórios', descricao: 'Acessórios automotivos diversos', imagem: '', createdAt: new Date() },
-  { id: '4', nome: 'Lâmpadas', descricao: 'Lâmpadas automotivas LED e halógenas', imagem: '', createdAt: new Date() },
-  { id: '5', nome: 'Amortecedores', descricao: 'Amortecedores de porta malas', imagem: '', createdAt: new Date() },
-  { id: '6', nome: 'Buzinas', descricao: 'Buzinas automotivas', imagem: '', createdAt: new Date() },
-  { id: '7', nome: 'Ferramentas', descricao: 'Ferramentas automotivas profissionais', imagem: '', createdAt: new Date() },
-  { id: '8', nome: 'Elétrica', descricao: 'Componentes elétricos', imagem: '', createdAt: new Date() },
-  { id: '9', nome: 'Lubrificantes', descricao: 'Óleos e lubrificantes', imagem: '', createdAt: new Date() },
-];
-
-const defaultProducts: Product[] = [
-  {
-    id: '1',
-    nome: 'Palheta Dianteira Universal 24"',
-    descricao_curta: 'Palheta universal de alta qualidade',
-    descricao: 'Palheta de limpador de para-brisa dianteira universal com 24 polegadas. Tecnologia de última geração para limpeza perfeita em qualquer condição climática.',
-    categoria_id: '1',
-    preco: 89.90,
-    sku: 'PAL-UNI-24',
-    estoque: 150,
-    destaque: true,
-    liquidacao: false,
-    lancamento: true,
-    visitante_visivel: true,
-    imagens: [],
-    aplicacoes: 'Universal para diversos modelos',
-    especificacoes: 'Tamanho: 24", Material: Borracha premium, Garantia: 12 meses',
-    createdAt: new Date(),
-  },
-  {
-    id: '2',
-    nome: 'Pneu 175/70 R14',
-    descricao_curta: 'Pneu de alta performance',
-    descricao: 'Pneu radial 175/70 R14 com excelente aderência e durabilidade. Perfeito para carros compactos e médios.',
-    categoria_id: '2',
-    preco: 329.90,
-    sku: 'PNE-175-70-14',
-    estoque: 80,
-    destaque: false,
-    liquidacao: true,
-    lancamento: false,
-    visitante_visivel: true,
-    imagens: [],
-    aplicacoes: 'Gol, Palio, Uno, Celta',
-    especificacoes: 'Medida: 175/70 R14, Índice de carga: 84, Índice de velocidade: T',
-    createdAt: new Date(),
-  },
-];
-
-const defaultUsers: User[] = [
-  {
-    id: 'admin-1',
-    nome: 'Administrador BRILAND',
-    email: 'admin@briland.com',
-    empresa: 'BRILAND',
-    cnpj: '00.000.000/0001-00',
-    telefone: '(21) 97363-6891',
-    role: 'admin',
-    status: 'approved',
-    createdAt: new Date(),
-  },
-  {
-    id: 'user-1',
-    nome: 'Usuário Teste',
-    email: 'usuario@teste.com',
-    empresa: 'Empresa Teste LTDA',
-    cnpj: '00.000.000/0001-99',
-    telefone: '(21) 99999-9999',
-    role: 'user',
-    status: 'approved',
-    createdAt: new Date(),
-  },
-  {
-    id: 'user-pending-1',
-    nome: 'João da Silva',
-    email: 'joao@empresa.com',
-    empresa: 'Auto Peças Silva',
-    cnpj: '12.345.678/0001-90',
-    telefone: '(21) 98888-7777',
-    role: 'user',
-    status: 'pending',
-    createdAt: new Date(),
-  },
-  {
-    id: 'user-pending-2',
-    nome: 'Maria Oliveira',
-    email: 'maria@autocenter.com',
-    empresa: 'Auto Center Oliveira',
-    cnpj: '98.765.432/0001-10',
-    telefone: '(21) 97777-6666',
-    role: 'user',
-    status: 'pending',
-    createdAt: new Date(),
-  },
-];
-
-// Initialize mock storage
-let mockProducts: Product[] = [...defaultProducts];
-let mockCategoriesArr: Category[] = [...defaultCategories];
-let mockUsers: User[] = [...defaultUsers];
-let mockContacts: Contact[] = [];
-
-const loadMockData = async () => {
-  // Skip on SSR
-  if (typeof window === 'undefined') return;
-  
-  try {
-    const storedProducts = await storage.getItem(MOCK_KEYS.PRODUCTS, '');
-    const storedCategories = await storage.getItem(MOCK_KEYS.CATEGORIES, '');
-    const storedUsers = await storage.getItem(MOCK_KEYS.USERS, '');
-
-    if (storedProducts && typeof storedProducts === 'string' && storedProducts.length > 0) {
-      mockProducts = JSON.parse(storedProducts);
-    }
-    if (storedCategories && typeof storedCategories === 'string' && storedCategories.length > 0) {
-      mockCategoriesArr = JSON.parse(storedCategories);
-    }
-    if (storedUsers && typeof storedUsers === 'string' && storedUsers.length > 0) {
-      mockUsers = JSON.parse(storedUsers);
-    }
-  } catch (e) {
-    console.warn('Failed to load mock data', e);
+function assertConfigured() {
+  if (!isSupabaseConfigured) {
+    throw new Error(
+      'Supabase não configurado. Defina EXPO_PUBLIC_SUPABASE_URL e EXPO_PUBLIC_SUPABASE_ANON_KEY no arquivo .env'
+    );
   }
-};
-
-const saveProducts = async () => {
-  if (typeof window === 'undefined') return;
-  await storage.setItem(MOCK_KEYS.PRODUCTS, JSON.stringify(mockProducts));
-};
-
-const saveCategories = async () => {
-  if (typeof window === 'undefined') return;
-  await storage.setItem(MOCK_KEYS.CATEGORIES, JSON.stringify(mockCategoriesArr));
-};
-
-const saveUsers = async () => {
-  if (typeof window === 'undefined') return;
-  await storage.setItem(MOCK_KEYS.USERS, JSON.stringify(mockUsers));
-};
-
-// Load on import (only on client)
-if (typeof window !== 'undefined') {
-  loadMockData();
 }
 
-export const mockCategories = defaultCategories;
-export const mockProductsList = defaultProducts;
+async function fetchProfile(userId: string): Promise<User> {
+  const { data, error } = await withTimeout(
+    supabase.from('users').select('*').eq('id', userId).single(),
+    8000
+  );
 
-// ============== API SERVICE ==============
+  if (error || !data) {
+    throw new Error('Perfil de usuário não encontrado');
+  }
+  return mapUser(data as DbUser);
+}
+
+async function uploadProductImage(uri: string): Promise<string> {
+  const isPng = uri.includes('png');
+  const ext = isPng ? 'png' : 'jpeg';
+  const contentType = isPng ? 'image/png' : 'image/jpeg';
+  const path = `products/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+
+  let body: ArrayBuffer;
+  if (uri.startsWith('data:')) {
+    const base64 = uri.split(',')[1] ?? '';
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    body = bytes.buffer;
+  } else {
+    const response = await fetch(uri);
+    body = await response.arrayBuffer();
+  }
+
+  const { error } = await supabase.storage.from(BUCKET).upload(path, body, {
+    contentType,
+    upsert: false,
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
+  return data.publicUrl;
+}
+
+async function resolveProductImages(imagens: string[] = []): Promise<string[]> {
+  const resolved: string[] = [];
+  for (const img of imagens) {
+    if (img.startsWith('data:') || img.startsWith('file://') || img.startsWith('content://')) {
+      resolved.push(await uploadProductImage(img));
+    } else {
+      resolved.push(img);
+    }
+  }
+  return resolved;
+}
+
 export const apiService = {
+  // ---------------------------------------------------------------------------
   // Auth
+  // ---------------------------------------------------------------------------
   login: async (email: string, password: string): Promise<User> => {
-    await new Promise(resolve => setTimeout(resolve, 500));
-    const emailLower = email.toLowerCase().trim();
+    assertConfigured();
+    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    });
 
-    if (emailLower === 'admin@briland.com' && password === 'admin123') {
-      return mockUsers.find(u => u.email === emailLower) || defaultUsers[0];
-    }
-    if (emailLower === 'usuario@teste.com' && password === 'teste123') {
-      return mockUsers.find(u => u.email === emailLower) || defaultUsers[1];
+    if (authError) {
+      throw new Error(authError.message === 'Invalid login credentials' ? 'Credenciais inválidas' : authError.message);
     }
 
-    // Check registered users
-    const found = mockUsers.find(u => u.email === emailLower);
-    if (found && found.status === 'approved' && password.length >= 6) {
-      return found;
+    if (!authData.user) {
+      throw new Error('Credenciais inválidas');
     }
-    if (found && found.status === 'pending') {
+
+    const profile = await fetchProfile(authData.user.id);
+
+    if (profile.status === 'pending') {
+      await supabase.auth.signOut();
       throw new Error('Sua conta está pendente de aprovação');
     }
-
-    if (password.length >= 6) {
-      return {
-        id: 'user-' + Date.now(),
-        nome: 'Usuário Demo',
-        email: emailLower,
-        role: 'user',
-        status: 'approved',
-        createdAt: new Date(),
-      };
+    if (profile.status === 'rejected') {
+      await supabase.auth.signOut();
+      throw new Error('Seu cadastro foi rejeitado. Entre em contato com a BRILAND.');
     }
 
-    throw new Error('Credenciais inválidas');
+    return profile;
   },
 
-  register: async (userData: Partial<User>): Promise<User> => {
-    await new Promise(resolve => setTimeout(resolve, 500));
-    const newUser: User = {
-      id: 'user-' + Date.now(),
-      nome: userData.nome || '',
-      email: userData.email || '',
+  register: async (
+    userData: Partial<User> & { password?: string }
+  ): Promise<User> => {
+    assertConfigured();
+    if (!userData.email || !userData.password) {
+      throw new Error('Email e senha são obrigatórios');
+    }
+
+    const { data, error } = await supabase.auth.signUp({
+      email: userData.email.trim().toLowerCase(),
+      password: userData.password,
+      options: {
+        data: {
+          nome: userData.nome ?? '',
+          empresa: userData.empresa ?? null,
+          cnpj: userData.cnpj ?? null,
+          telefone: userData.telefone ?? null,
+        },
+      },
+    });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    if (!data.user) {
+      throw new Error('Não foi possível criar a conta');
+    }
+
+    // Perfil criado pelo trigger; busca para retorno
+    const { data: profile, error: profileError } = await supabase
+      .from('users')
+      .select('*')
+      .eq('id', data.user.id)
+      .maybeSingle();
+
+    if (profileError) {
+      throw new Error(profileError.message);
+    }
+
+    if (profile) {
+      return mapUser(profile as DbUser);
+    }
+
+    return {
+      id: data.user.id,
+      nome: userData.nome ?? '',
+      email: userData.email,
       empresa: userData.empresa,
       cnpj: userData.cnpj,
       telefone: userData.telefone,
@@ -221,141 +168,218 @@ export const apiService = {
       status: 'pending',
       createdAt: new Date(),
     };
-    mockUsers.push(newUser);
-    await saveUsers();
-    return newUser;
   },
 
-  // ============== PRODUCTS CRUD ==============
+  resetPassword: async (email: string): Promise<void> => {
+    assertConfigured();
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase());
+    if (error) {
+      throw new Error(error.message);
+    }
+  },
+
+  getSessionProfile: async (): Promise<User | null> => {
+    if (!isSupabaseConfigured) return null;
+    const { data: sessionData } = await withTimeout(supabase.auth.getSession(), 5000);
+    if (!sessionData.session?.user) {
+      return null;
+    }
+    try {
+      return await fetchProfile(sessionData.session.user.id);
+    } catch {
+      return null;
+    }
+  },
+
+  logout: async (): Promise<void> => {
+    if (isSupabaseConfigured) {
+      await supabase.auth.signOut();
+    }
+  },
+
+  // ---------------------------------------------------------------------------
+  // Products
+  // ---------------------------------------------------------------------------
   getProducts: async (): Promise<Product[]> => {
-    await new Promise(resolve => setTimeout(resolve, 200));
-    return [...mockProducts];
+    assertConfigured();
+    const { data, error } = await withTimeout(
+      supabase.from('products').select('*').order('nome'),
+      10000
+    );
+
+    if (error) throw new Error(error.message);
+    return (data as DbProduct[]).map(mapProduct);
   },
 
   getProductById: async (id: string): Promise<Product | null> => {
-    return mockProducts.find(p => p.id === id) || null;
+    assertConfigured();
+    const { data, error } = await supabase.from('products').select('*').eq('id', id).maybeSingle();
+
+    if (error) throw new Error(error.message);
+    return data ? mapProduct(data as DbProduct) : null;
   },
 
   searchProducts: async (query: string): Promise<Product[]> => {
-    return mockProducts.filter(p =>
-      p.nome.toLowerCase().includes(query.toLowerCase())
-    );
+    const products = await apiService.getProducts();
+    return products.filter((p) => p.nome.toLowerCase().includes(query.toLowerCase()));
   },
 
   createProduct: async (product: Partial<Product>): Promise<Product> => {
-    const newProduct: Product = {
-      id: 'prod-' + Date.now(),
-      nome: product.nome || '',
-      descricao: product.descricao || '',
-      descricao_curta: product.descricao_curta || '',
-      categoria_id: product.categoria_id || '',
-      preco: product.preco,
-      sku: product.sku || '',
-      estoque: product.estoque || 0,
-      destaque: product.destaque || false,
-      liquidacao: product.liquidacao || false,
-      lancamento: product.lancamento || false,
-      visitante_visivel: product.visitante_visivel ?? true,
-      imagens: product.imagens || [],
-      aplicacoes: product.aplicacoes,
-      especificacoes: product.especificacoes,
-      createdAt: new Date(),
-    };
-    mockProducts.push(newProduct);
-    await saveProducts();
-    return newProduct;
+    assertConfigured();
+    const imagens = await resolveProductImages(product.imagens ?? []);
+    const payload = { ...productToDb(product), imagens };
+
+    const { data, error } = await supabase.from('products').insert(payload).select().single();
+
+    if (error) throw new Error(error.message);
+    return mapProduct(data as DbProduct);
   },
 
   updateProduct: async (id: string, updates: Partial<Product>): Promise<Product> => {
-    const index = mockProducts.findIndex(p => p.id === id);
-    if (index === -1) throw new Error('Produto não encontrado');
-    mockProducts[index] = { ...mockProducts[index], ...updates };
-    await saveProducts();
-    return mockProducts[index];
+    assertConfigured();
+    const payload = productToDb(updates);
+    if (updates.imagens) {
+      payload.imagens = await resolveProductImages(updates.imagens);
+    }
+
+    const { data, error } = await supabase
+      .from('products')
+      .update(payload)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapProduct(data as DbProduct);
   },
 
   deleteProduct: async (id: string): Promise<void> => {
-    mockProducts = mockProducts.filter(p => p.id !== id);
-    await saveProducts();
+    assertConfigured();
+    const { error } = await supabase.from('products').delete().eq('id', id);
+    if (error) throw new Error(error.message);
   },
 
-  // ============== CATEGORIES CRUD ==============
+  // ---------------------------------------------------------------------------
+  // Categories
+  // ---------------------------------------------------------------------------
   getCategories: async (): Promise<Category[]> => {
-    await new Promise(resolve => setTimeout(resolve, 200));
-    return [...mockCategoriesArr];
+    assertConfigured();
+    const { data, error } = await withTimeout(
+      supabase.from('categories').select('*').order('nome'),
+      10000
+    );
+
+    if (error) throw new Error(error.message);
+    return (data as DbCategory[]).map(mapCategory);
   },
 
   createCategory: async (category: Partial<Category>): Promise<Category> => {
-    const newCategory: Category = {
-      id: 'cat-' + Date.now(),
-      nome: category.nome || '',
-      descricao: category.descricao,
-      imagem: category.imagem || '',
-      createdAt: new Date(),
-    };
-    mockCategoriesArr.push(newCategory);
-    await saveCategories();
-    return newCategory;
+    assertConfigured();
+    const { data, error } = await supabase
+      .from('categories')
+      .insert({
+        nome: category.nome,
+        descricao: category.descricao ?? null,
+        imagem: category.imagem ?? null,
+      })
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapCategory(data as DbCategory);
   },
 
   updateCategory: async (id: string, updates: Partial<Category>): Promise<Category> => {
-    const index = mockCategoriesArr.findIndex(c => c.id === id);
-    if (index === -1) throw new Error('Categoria não encontrada');
-    mockCategoriesArr[index] = { ...mockCategoriesArr[index], ...updates };
-    await saveCategories();
-    return mockCategoriesArr[index];
+    assertConfigured();
+    const { data, error } = await supabase
+      .from('categories')
+      .update({
+        nome: updates.nome,
+        descricao: updates.descricao,
+        imagem: updates.imagem,
+      })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapCategory(data as DbCategory);
   },
 
   deleteCategory: async (id: string): Promise<void> => {
-    mockCategoriesArr = mockCategoriesArr.filter(c => c.id !== id);
-    await saveCategories();
+    assertConfigured();
+    const { error } = await supabase.from('categories').delete().eq('id', id);
+    if (error) throw new Error(error.message);
   },
 
-  // ============== USERS CRUD ==============
+  // ---------------------------------------------------------------------------
+  // Users (admin)
+  // ---------------------------------------------------------------------------
   getUsers: async (): Promise<User[]> => {
-    await new Promise(resolve => setTimeout(resolve, 200));
-    return [...mockUsers];
+    assertConfigured();
+    const { data, error } = await supabase.from('users').select('*').order('created_at', { ascending: false });
+
+    if (error) throw new Error(error.message);
+    return (data as DbUser[]).map(mapUser);
   },
 
   getPendingUsers: async (): Promise<User[]> => {
-    return mockUsers.filter(u => u.status === 'pending');
+    const users = await apiService.getUsers();
+    return users.filter((u) => u.status === 'pending');
   },
 
   approveUser: async (id: string): Promise<User> => {
-    const index = mockUsers.findIndex(u => u.id === id);
-    if (index === -1) throw new Error('Usuário não encontrado');
-    mockUsers[index].status = 'approved';
-    await saveUsers();
-    return mockUsers[index];
+    assertConfigured();
+    const { data, error } = await supabase
+      .from('users')
+      .update({ status: 'approved' })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapUser(data as DbUser);
   },
 
   rejectUser: async (id: string): Promise<User> => {
-    const index = mockUsers.findIndex(u => u.id === id);
-    if (index === -1) throw new Error('Usuário não encontrado');
-    mockUsers[index].status = 'rejected';
-    await saveUsers();
-    return mockUsers[index];
+    assertConfigured();
+    const { data, error } = await supabase
+      .from('users')
+      .update({ status: 'rejected' })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapUser(data as DbUser);
   },
 
   deleteUser: async (id: string): Promise<void> => {
-    mockUsers = mockUsers.filter(u => u.id !== id);
-    await saveUsers();
+    assertConfigured();
+    const { error } = await supabase.rpc('admin_delete_user', { target_id: id });
+    if (error) throw new Error(error.message);
   },
 
-  // Contact
+  // ---------------------------------------------------------------------------
+  // Contacts
+  // ---------------------------------------------------------------------------
   sendContact: async (contact: Partial<Contact>): Promise<Contact> => {
-    const newContact: Contact = {
-      id: Date.now().toString(),
-      nome: contact.nome || '',
-      empresa: contact.empresa,
-      telefone: contact.telefone || '',
-      email: contact.email || '',
-      mensagem: contact.mensagem || '',
-      createdAt: new Date(),
-    };
-    mockContacts.push(newContact);
-    return newContact;
+    assertConfigured();
+    const { data, error } = await supabase
+      .from('contacts')
+      .insert({
+        nome: contact.nome,
+        empresa: contact.empresa ?? null,
+        telefone: contact.telefone,
+        email: contact.email,
+        mensagem: contact.mensagem,
+      })
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapContact(data as DbContact);
   },
 };
 
-export default api;
+export { supabase };

@@ -17,7 +17,7 @@ import { MaterialIcons, FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { COLORS, LAYOUT } from '@/src/constants';
 import { Button } from '@/src/components';
 import { useAuth } from '@/src/contexts/AuthContext';
-import { BlurView } from 'expo-blur';
+import { BRILAND_LOGO } from '@/src/constants/assets';
 
 export default function HomeScreen() {
   const { isAuthenticated, isVisitor, user, setVisitorMode } = useAuth();
@@ -69,26 +69,60 @@ export default function HomeScreen() {
           >
             {/* Header */}
             <View style={styles.header}>
-              <Image
-                source={{ uri: 'https://customer-assets.emergentagent.com/job_3ad399db-cf38-46c6-acb5-5e475d941da0/artifacts/5ejh9sw5_ChatGPT_Image_22_de_mai._de_2026__14_17_10-removebg-preview.png' }}
-                style={styles.logo}
-                resizeMode="contain"
-              />
-              {isAuthenticated && user && (
+              <Image source={BRILAND_LOGO} style={styles.logo} resizeMode="contain" />
+              {isAuthenticated && user ? (
                 <TouchableOpacity
                   style={styles.profileButton}
                   onPress={() => router.push('/profile')}
                 >
                   <Ionicons name="person-circle" size={32} color={COLORS.white} />
                 </TouchableOpacity>
+              ) : (
+                <View style={styles.headerAuth}>
+                  <TouchableOpacity
+                    style={styles.headerAuthBtn}
+                    onPress={() => router.push('/auth/login')}
+                  >
+                    <Text style={styles.headerAuthBtnText}>Entrar</Text>
+                  </TouchableOpacity>
+                </View>
               )}
             </View>
 
             {/* Welcome Text */}
             <View style={styles.welcomeContainer}>
-              <Text style={styles.welcomeTitle}>Catálogo Premium</Text>
+              <Text style={styles.welcomeTitle}>Catálogo Briland</Text>
               <Text style={styles.welcomeSubtitle}>Produtos Automotivos de Qualidade</Text>
             </View>
+
+            {!isAuthenticated && (
+              <View style={styles.authCard}>
+                <Text style={styles.authCardTitle}>
+                  {isVisitor ? 'Quer ver preços e estoque?' : 'Acesse o catálogo completo'}
+                </Text>
+                <Text style={styles.authCardSubtitle}>
+                  Faça login ou crie sua conta para aprovação da equipe BRILAND
+                </Text>
+                <Button
+                  title="Entrar na minha conta"
+                  onPress={() => router.push('/auth/login')}
+                  variant="secondary"
+                  style={styles.authCardButton}
+                />
+                <Button
+                  title="Criar conta"
+                  onPress={() => router.push('/auth/register')}
+                  variant="outline"
+                  style={[styles.authCardButton, styles.authOutlineButton]}
+                  textStyle={styles.authOutlineText}
+                />
+                {isVisitor && (
+                  <Text style={styles.visitorHint}>
+                    Você está navegando como visitante (sem preços comerciais).
+                  </Text>
+                )}
+              </View>
+            )}
 
             {/* Main Action Buttons */}
             <View style={styles.mainButtons}>
@@ -198,7 +232,7 @@ export default function HomeScreen() {
         animationType="fade"
         onRequestClose={() => setShowAccessModal(false)}
       >
-        <BlurView intensity={80} style={styles.modalOverlay}>
+        <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Tem Cadastro?</Text>
             <Text style={styles.modalSubtitle}>
@@ -226,7 +260,7 @@ export default function HomeScreen() {
               <Text style={styles.closeButtonText}>Voltar</Text>
             </TouchableOpacity>
           </View>
-        </BlurView>
+        </View>
       </Modal>
     </View>
   );
@@ -255,11 +289,63 @@ const styles = StyleSheet.create({
     marginBottom: LAYOUT.spacing.xl,
   },
   logo: {
-    width: 150,
-    height: 60,
+    width: 180,
+    height: 72,
   },
   profileButton: {
     padding: LAYOUT.spacing.xs,
+  },
+  headerAuth: {
+    flexDirection: 'row',
+    gap: LAYOUT.spacing.xs,
+  },
+  headerAuthBtn: {
+    paddingHorizontal: LAYOUT.spacing.md,
+    paddingVertical: LAYOUT.spacing.sm,
+    borderRadius: LAYOUT.borderRadius.full,
+    backgroundColor: COLORS.secondary,
+  },
+  headerAuthBtnText: {
+    color: COLORS.primary,
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  authCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderRadius: LAYOUT.borderRadius.lg,
+    padding: LAYOUT.spacing.lg,
+    marginBottom: LAYOUT.spacing.xl,
+    borderWidth: 1,
+    borderColor: 'rgba(252, 185, 0, 0.35)',
+  },
+  authCardTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: COLORS.white,
+    marginBottom: LAYOUT.spacing.xs,
+  },
+  authCardSubtitle: {
+    fontSize: 14,
+    color: COLORS.white,
+    opacity: 0.9,
+    marginBottom: LAYOUT.spacing.md,
+  },
+  authCardButton: {
+    width: '100%',
+    marginBottom: LAYOUT.spacing.sm,
+  },
+  authOutlineButton: {
+    borderColor: COLORS.white,
+    backgroundColor: 'transparent',
+  },
+  authOutlineText: {
+    color: COLORS.white,
+  },
+  visitorHint: {
+    fontSize: 12,
+    color: COLORS.secondary,
+    textAlign: 'center',
+    marginTop: LAYOUT.spacing.xs,
   },
   welcomeContainer: {
     marginBottom: LAYOUT.spacing.xxl,

@@ -53,7 +53,7 @@ export interface AuthContextType {
   isAuthenticated: boolean;
   isVisitor: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (userData: Partial<User>) => Promise<void>;
+  register: (userData: Partial<User> & { password?: string }) => Promise<void>;
   logout: () => void;
   setVisitorMode: () => void;
   loading: boolean;

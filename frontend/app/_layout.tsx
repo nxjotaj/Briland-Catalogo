@@ -1,24 +1,37 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
 import { AuthProvider } from '@/src/contexts/AuthContext';
 import { useIconFonts } from '@/src/hooks/use-icon-fonts';
 import { StatusBar } from 'expo-status-bar';
 
-// Keep the native splash visible from cold start until icon fonts register.
 SplashScreen.preventAutoHideAsync();
 
+const FONT_LOAD_MAX_MS = 2000;
+
 export default function RootLayout() {
-  const [loaded, error] = useIconFonts();
+  const [fontsLoaded, fontError] = useIconFonts();
+  const [appReady, setAppReady] = useState(false);
 
   useEffect(() => {
-    if (loaded || error) {
+    if (fontsLoaded || fontError) {
+      setAppReady(true);
+      return;
+    }
+
+    const timer = setTimeout(() => setAppReady(true), FONT_LOAD_MAX_MS);
+    return () => clearTimeout(timer);
+  }, [fontsLoaded, fontError]);
+
+  useEffect(() => {
+    if (appReady) {
       SplashScreen.hideAsync();
     }
-  }, [loaded, error]);
+  }, [appReady]);
 
-  if (!loaded && !error) return null;
+  if (!appReady) {
+    return null;
+  }
 
   return (
     <AuthProvider>

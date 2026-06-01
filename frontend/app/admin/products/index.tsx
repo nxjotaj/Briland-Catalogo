@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -6,8 +6,9 @@ import {
   FlatList,
   TouchableOpacity,
   Image,
-  Alert,
   RefreshControl,
+  TextInput,
+  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -16,14 +17,38 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, LAYOUT } from '@/src/constants';
 import { Loading } from '@/src/components';
 import { apiService } from '@/src/services/api';
-import { Product } from '@/src/types';
+import { Product, Category } from '@/src/types';
 import { useAuth } from '@/src/contexts/AuthContext';
+import { showAlert, showConfirm } from '@/src/utils/alert';
+
+type TriFilter = 'all' | 'yes' | 'no';
+type CompleteFilter = 'all' | 'complete' | 'incomplete';
+
+function isProductComplete(product: Product): boolean {
+  return Boolean(
+    product.nome?.trim() &&
+      product.sku?.trim() &&
+      product.categoria_id &&
+      product.preco != null &&
+      product.descricao?.trim() &&
+      product.imagens?.length > 0
+  );
+}
 
 export default function AdminProductsScreen() {
   const { user, loading: authLoading } = useAuth();
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [showFilters, setShowFilters] = useState(true);
+
+  const [searchText, setSearchText] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string | 'all'>('all');
+  const [skuFilter, setSkuFilter] = useState('');
+  const [photoFilter, setPhotoFilter] = useState<TriFilter>('all');
+  const [descriptionFilter, setDescriptionFilter] = useState<TriFilter>('all');
+  const [completeFilter, setCompleteFilter] = useState<CompleteFilter>('all');
 
   useEffect(() => {
     if (authLoading) return;
@@ -36,8 +61,12 @@ export default function AdminProductsScreen() {
 
   const loadProducts = async () => {
     try {
-      const data = await apiService.getProducts();
-      setProducts(data);
+      const [productData, categoryData] = await Promise.all([
+        apiService.getProducts(),
+        apiService.getCategories(),
+      ]);
+      setProducts(productData);
+      setCategories(categoryData);
     } catch (error) {
       console.error('Error:', error);
     } finally {
@@ -45,6 +74,47 @@ export default function AdminProductsScreen() {
       setRefreshing(false);
     }
   };
+
+  const filteredProducts = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    const skuQ = skuFilter.trim().toLowerCase();
+
+    return products.filter((p) => {
+      if (categoryFilter !== 'all' && p.categoria_id !== categoryFilter) return false;
+
+      if (skuQ && !p.sku.toLowerCase().includes(skuQ)) return false;
+
+      if (q) {
+        const haystack = [p.nome, p.descricao, p.descricao_curta, p.aplicacoes, p.especificacoes]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+
+      const hasPhoto = (p.imagens?.length ?? 0) > 0;
+      if (photoFilter === 'yes' && !hasPhoto) return false;
+      if (photoFilter === 'no' && hasPhoto) return false;
+
+      const hasDescription = Boolean(p.descricao?.trim() || p.descricao_curta?.trim());
+      if (descriptionFilter === 'yes' && !hasDescription) return false;
+      if (descriptionFilter === 'no' && hasDescription) return false;
+
+      const complete = isProductComplete(p);
+      if (completeFilter === 'complete' && !complete) return false;
+      if (completeFilter === 'incomplete' && complete) return false;
+
+      return true;
+    });
+  }, [
+    products,
+    searchText,
+    skuFilter,
+    categoryFilter,
+    photoFilter,
+    descriptionFilter,
+    completeFilter,
+  ]);
 
   const handleDelete = (product: Product) => {
     showConfirm(
@@ -55,7 +125,7 @@ export default function AdminProductsScreen() {
           await apiService.deleteProduct(product.id);
           await loadProducts();
           showAlert('Sucesso', 'Produto excluído com sucesso');
-        } catch (error) {
+        } catch {
           showAlert('Erro', 'Não foi possível excluir o produto');
         }
       },
@@ -64,15 +134,17 @@ export default function AdminProductsScreen() {
     );
   };
 
-  if (authLoading) {
-    return <Loading />;
-  }
+  const clearFilters = () => {
+    setSearchText('');
+    setSkuFilter('');
+    setCategoryFilter('all');
+    setPhotoFilter('all');
+    setDescriptionFilter('all');
+    setCompleteFilter('all');
+  };
 
-  if (!user || user.role !== 'admin') {
-    return <Loading />;
-  }
-
-  if (loading) return <Loading />;
+  if (authLoading || loading) return <Loading />;
+  if (!user || user.role !== 'admin') return <Loading />;
 
   return (
     <View style={styles.container}>
@@ -88,17 +160,118 @@ export default function AdminProductsScreen() {
             </TouchableOpacity>
           </View>
           <Text style={styles.headerSubtitle}>
-            {products.length} {products.length === 1 ? 'produto' : 'produtos'} cadastrados
+            {filteredProducts.length} de {products.length} produto(s)
           </Text>
+          <TouchableOpacity
+            style={styles.toggleFilters}
+            onPress={() => setShowFilters((v) => !v)}
+          >
+            <MaterialIcons name="filter-list" size={18} color={COLORS.primary} />
+            <Text style={styles.toggleFiltersText}>
+              {showFilters ? 'Ocultar filtros' : 'Mostrar filtros'}
+            </Text>
+          </TouchableOpacity>
         </SafeAreaView>
       </LinearGradient>
 
+      {showFilters && (
+        <View style={styles.filtersPanel}>
+          <TextInput
+            style={styles.filterInput}
+            placeholder="Buscar nome, descrição, aplicações..."
+            placeholderTextColor={COLORS.textLight}
+            value={searchText}
+            onChangeText={setSearchText}
+          />
+          <TextInput
+            style={styles.filterInput}
+            placeholder="Filtrar por SKU"
+            placeholderTextColor={COLORS.textLight}
+            value={skuFilter}
+            onChangeText={setSkuFilter}
+            autoCapitalize="characters"
+          />
+
+          <Text style={styles.filterLabel}>Categoria</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+            <FilterChip
+              label="Todas"
+              active={categoryFilter === 'all'}
+              onPress={() => setCategoryFilter('all')}
+            />
+            {categories.map((c) => (
+              <FilterChip
+                key={c.id}
+                label={c.nome}
+                active={categoryFilter === c.id}
+                onPress={() => setCategoryFilter(c.id)}
+              />
+            ))}
+          </ScrollView>
+
+          <Text style={styles.filterLabel}>Foto</Text>
+          <View style={styles.chipRowWrap}>
+            <FilterChip label="Todas" active={photoFilter === 'all'} onPress={() => setPhotoFilter('all')} />
+            <FilterChip label="Com foto" active={photoFilter === 'yes'} onPress={() => setPhotoFilter('yes')} />
+            <FilterChip label="Sem foto" active={photoFilter === 'no'} onPress={() => setPhotoFilter('no')} />
+          </View>
+
+          <Text style={styles.filterLabel}>Descrição</Text>
+          <View style={styles.chipRowWrap}>
+            <FilterChip
+              label="Todas"
+              active={descriptionFilter === 'all'}
+              onPress={() => setDescriptionFilter('all')}
+            />
+            <FilterChip
+              label="Com descrição"
+              active={descriptionFilter === 'yes'}
+              onPress={() => setDescriptionFilter('yes')}
+            />
+            <FilterChip
+              label="Sem descrição"
+              active={descriptionFilter === 'no'}
+              onPress={() => setDescriptionFilter('no')}
+            />
+          </View>
+
+          <Text style={styles.filterLabel}>Cadastro</Text>
+          <View style={styles.chipRowWrap}>
+            <FilterChip
+              label="Todos"
+              active={completeFilter === 'all'}
+              onPress={() => setCompleteFilter('all')}
+            />
+            <FilterChip
+              label="Completo"
+              active={completeFilter === 'complete'}
+              onPress={() => setCompleteFilter('complete')}
+            />
+            <FilterChip
+              label="Incompleto"
+              active={completeFilter === 'incomplete'}
+              onPress={() => setCompleteFilter('incomplete')}
+            />
+          </View>
+
+          <TouchableOpacity style={styles.clearFiltersBtn} onPress={clearFilters}>
+            <Text style={styles.clearFiltersText}>Limpar filtros</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       <FlatList
-        data={products}
+        data={filteredProducts}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadProducts(); }} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              loadProducts();
+            }}
+          />
         }
         renderItem={({ item }) => (
           <View style={styles.productCard}>
@@ -113,15 +286,29 @@ export default function AdminProductsScreen() {
             </View>
 
             <View style={styles.productInfo}>
-              <Text style={styles.productName} numberOfLines={2}>{item.nome}</Text>
+              <Text style={styles.productName} numberOfLines={2}>
+                {item.nome}
+              </Text>
               <Text style={styles.productSku}>SKU: {item.sku}</Text>
               <Text style={styles.productPrice}>
                 R$ {item.preco?.toFixed(2).replace('.', ',') || '0,00'}
               </Text>
               <View style={styles.badges}>
-                {item.destaque && <View style={[styles.badge, { backgroundColor: COLORS.secondary }]}><Text style={styles.badgeText}>DESTAQUE</Text></View>}
-                {item.liquidacao && <View style={[styles.badge, { backgroundColor: COLORS.error }]}><Text style={styles.badgeText}>LIQUIDAÇÃO</Text></View>}
-                {item.lancamento && <View style={[styles.badge, { backgroundColor: COLORS.success }]}><Text style={styles.badgeText}>NOVO</Text></View>}
+                {!isProductComplete(item) && (
+                  <View style={[styles.badge, { backgroundColor: COLORS.warning }]}>
+                    <Text style={styles.badgeText}>INCOMPLETO</Text>
+                  </View>
+                )}
+                {item.destaque && (
+                  <View style={[styles.badge, { backgroundColor: COLORS.secondary }]}>
+                    <Text style={[styles.badgeText, { color: COLORS.primary }]}>DESTAQUE</Text>
+                  </View>
+                )}
+                {item.liquidacao && (
+                  <View style={[styles.badge, { backgroundColor: COLORS.error }]}>
+                    <Text style={styles.badgeText}>LIQUIDAÇÃO</Text>
+                  </View>
+                )}
               </View>
             </View>
 
@@ -144,13 +331,23 @@ export default function AdminProductsScreen() {
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <MaterialIcons name="inventory-2" size={64} color={COLORS.textLight} />
-            <Text style={styles.emptyText}>Nenhum produto cadastrado</Text>
-            <TouchableOpacity
-              style={styles.addFirstButton}
-              onPress={() => router.push('/admin/products/new')}
-            >
-              <Text style={styles.addFirstButtonText}>Adicionar Primeiro Produto</Text>
-            </TouchableOpacity>
+            <Text style={styles.emptyText}>
+              {products.length === 0
+                ? 'Nenhum produto cadastrado'
+                : 'Nenhum produto corresponde aos filtros'}
+            </Text>
+            {products.length === 0 ? (
+              <TouchableOpacity
+                style={styles.addFirstButton}
+                onPress={() => router.push('/admin/products/new')}
+              >
+                <Text style={styles.addFirstButtonText}>Adicionar Primeiro Produto</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity style={styles.addFirstButton} onPress={clearFilters}>
+                <Text style={styles.addFirstButtonText}>Limpar filtros</Text>
+              </TouchableOpacity>
+            )}
           </View>
         }
       />
@@ -158,13 +355,87 @@ export default function AdminProductsScreen() {
   );
 }
 
+function FilterChip({
+  label,
+  active,
+  onPress,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      style={[styles.filterChip, active && styles.filterChipActive]}
+      onPress={onPress}
+    >
+      <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  headerGradient: { paddingBottom: LAYOUT.spacing.md },
+  headerGradient: { paddingBottom: LAYOUT.spacing.sm },
   header: { paddingHorizontal: LAYOUT.spacing.lg },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: LAYOUT.spacing.sm },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: LAYOUT.spacing.sm,
+  },
   headerTitle: { fontSize: 20, fontWeight: '800', color: COLORS.white },
   headerSubtitle: { fontSize: 13, color: COLORS.white, opacity: 0.8 },
+  toggleFilters: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: COLORS.secondary,
+    paddingHorizontal: LAYOUT.spacing.md,
+    paddingVertical: 6,
+    borderRadius: LAYOUT.borderRadius.full,
+    gap: 6,
+    marginTop: LAYOUT.spacing.sm,
+    marginBottom: LAYOUT.spacing.sm,
+  },
+  toggleFiltersText: { fontSize: 12, fontWeight: '700', color: COLORS.primary },
+  filtersPanel: {
+    backgroundColor: COLORS.white,
+    padding: LAYOUT.spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.lightGray,
+  },
+  filterInput: {
+    borderWidth: 1,
+    borderColor: COLORS.lightGray,
+    borderRadius: LAYOUT.borderRadius.md,
+    paddingHorizontal: LAYOUT.spacing.md,
+    paddingVertical: LAYOUT.spacing.sm,
+    marginBottom: LAYOUT.spacing.sm,
+    fontSize: 14,
+    color: COLORS.textPrimary,
+  },
+  filterLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+    marginBottom: LAYOUT.spacing.xs,
+    marginTop: LAYOUT.spacing.xs,
+  },
+  chipRow: { marginBottom: LAYOUT.spacing.sm },
+  chipRowWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: LAYOUT.spacing.xs, marginBottom: LAYOUT.spacing.sm },
+  filterChip: {
+    paddingHorizontal: LAYOUT.spacing.md,
+    paddingVertical: 6,
+    borderRadius: LAYOUT.borderRadius.full,
+    backgroundColor: COLORS.lightGray,
+    marginRight: LAYOUT.spacing.xs,
+  },
+  filterChipActive: { backgroundColor: COLORS.primary },
+  filterChipText: { fontSize: 12, fontWeight: '600', color: COLORS.textSecondary },
+  filterChipTextActive: { color: COLORS.white },
+  clearFiltersBtn: { alignSelf: 'flex-start', paddingVertical: LAYOUT.spacing.xs },
+  clearFiltersText: { color: COLORS.primary, fontWeight: '700', fontSize: 13 },
   listContent: { padding: LAYOUT.spacing.lg },
   productCard: {
     flexDirection: 'row',
@@ -178,9 +449,21 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 2,
   },
-  imageContainer: { width: 80, height: 80, borderRadius: LAYOUT.borderRadius.md, overflow: 'hidden', marginRight: LAYOUT.spacing.md },
+  imageContainer: {
+    width: 80,
+    height: 80,
+    borderRadius: LAYOUT.borderRadius.md,
+    overflow: 'hidden',
+    marginRight: LAYOUT.spacing.md,
+  },
   image: { width: '100%', height: '100%' },
-  placeholder: { width: '100%', height: '100%', backgroundColor: COLORS.lightGray, alignItems: 'center', justifyContent: 'center' },
+  placeholder: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: COLORS.lightGray,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   productInfo: { flex: 1, justifyContent: 'space-between' },
   productName: { fontSize: 14, fontWeight: '700', color: COLORS.textPrimary, marginBottom: 2 },
   productSku: { fontSize: 11, color: COLORS.textSecondary, marginBottom: 2 },
@@ -189,11 +472,28 @@ const styles = StyleSheet.create({
   badge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   badgeText: { fontSize: 9, fontWeight: '700', color: COLORS.white },
   actions: { justifyContent: 'space-between', marginLeft: LAYOUT.spacing.sm },
-  actionButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  actionButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   editButton: { backgroundColor: COLORS.info },
   deleteButton: { backgroundColor: COLORS.error },
   emptyContainer: { alignItems: 'center', paddingVertical: LAYOUT.spacing.xxl },
-  emptyText: { fontSize: 16, color: COLORS.textSecondary, marginTop: LAYOUT.spacing.md, marginBottom: LAYOUT.spacing.lg },
-  addFirstButton: { backgroundColor: COLORS.secondary, paddingHorizontal: LAYOUT.spacing.lg, paddingVertical: LAYOUT.spacing.md, borderRadius: LAYOUT.borderRadius.md },
+  emptyText: {
+    fontSize: 16,
+    color: COLORS.textSecondary,
+    marginTop: LAYOUT.spacing.md,
+    marginBottom: LAYOUT.spacing.lg,
+    textAlign: 'center',
+  },
+  addFirstButton: {
+    backgroundColor: COLORS.secondary,
+    paddingHorizontal: LAYOUT.spacing.lg,
+    paddingVertical: LAYOUT.spacing.md,
+    borderRadius: LAYOUT.borderRadius.md,
+  },
   addFirstButtonText: { color: COLORS.primary, fontWeight: '700', fontSize: 14 },
 });

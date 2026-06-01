@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { User, AuthContextType } from '../types';
 import { apiService } from '../services/api';
+import { supabase } from '../services/supabase';
 import { useStore } from '../store/useStore';
 import { storage } from '../utils/storage';
 
@@ -23,38 +24,64 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    checkAuth();
-  }, []);
+    let mounted = true;
 
-  const checkAuth = async () => {
-    try {
-      const storedUser = await storage.getItem('user', '');
-      const visitorMode = await storage.getItem('visitorMode', false);
-
-      if (storedUser && typeof storedUser === 'string' && storedUser.length > 0) {
-        try {
-          setUser(JSON.parse(storedUser));
-        } catch (e) {
-          console.warn('Failed to parse stored user');
+    const init = async () => {
+      try {
+        const visitorMode = await storage.getItem('visitorMode', false);
+        if (visitorMode === true) {
+          setVisitorMode(true);
         }
+
+        const profile = await Promise.race([
+          apiService.getSessionProfile(),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000)),
+        ]);
+        if (mounted && profile?.status === 'approved') {
+          setUser(profile);
+        }
+      } catch (error) {
+        console.warn('Auth init:', error);
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    };
+
+    init();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      if (!session?.user) {
+        if (!isVisitor) {
+          setUser(null);
+        }
+        return;
       }
 
-      if (visitorMode === true) {
-        setVisitorMode(true);
+      try {
+        const profile = await apiService.getSessionProfile();
+        if (profile?.status === 'approved') {
+          setUser(profile);
+          await storage.removeItem('visitorMode');
+          setVisitorMode(false);
+        }
+      } catch {
+        // sessão sem perfil válido
       }
-    } catch (error) {
-      console.error('Error checking auth:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
 
   const login = async (email: string, password: string) => {
     try {
       setLoading(true);
-      const user = await apiService.login(email, password);
-      setUser(user);
-      await storage.setItem('user', JSON.stringify(user));
+      const loggedUser = await apiService.login(email, password);
+      setUser(loggedUser);
       await storage.removeItem('visitorMode');
       setVisitorMode(false);
     } catch (error) {
@@ -65,11 +92,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
-  const register = async (userData: Partial<User>) => {
+  const register = async (userData: Partial<User> & { password?: string }) => {
     try {
       setLoading(true);
-      const user = await apiService.register(userData);
-      return user;
+      await apiService.register(userData);
     } catch (error) {
       console.error('Register error:', error);
       throw error;
@@ -80,7 +106,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const logout = async () => {
     try {
-      await storage.removeItem('user');
+      await apiService.logout();
       await storage.removeItem('visitorMode');
       storeLogout();
     } catch (error) {
@@ -90,12 +116,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const setVisitorModeHandler = async () => {
     try {
+      await apiService.logout();
       await storage.setItem('visitorMode', true);
       setVisitorMode(true);
+      setUser(null);
     } catch (error) {
       console.error('Visitor mode error:', error);
-      // Mesmo se o storage falhar, ativa o modo visitante em memória
       setVisitorMode(true);
+      setUser(null);
     }
   };
 
