@@ -20,15 +20,15 @@ import { useAuth } from '@/src/contexts/AuthContext';
 import { BlurView } from 'expo-blur';
 
 export default function HomeScreen() {
-  const { isAuthenticated, isVisitor, user } = useAuth();
+  const { isAuthenticated, isVisitor, user, setVisitorMode } = useAuth();
   const [showAccessModal, setShowAccessModal] = useState(false);
-  const [selectedAction, setSelectedAction] = useState<string | null>(null);
+  const [pendingRoute, setPendingRoute] = useState<string | null>(null);
 
   const handleProtectedAction = (action: string, route: string) => {
     if (isAuthenticated || isVisitor) {
       router.push(route as any);
     } else {
-      setSelectedAction(action);
+      setPendingRoute(route);
       setShowAccessModal(true);
     }
   };
@@ -38,9 +38,14 @@ export default function HomeScreen() {
     router.push('/auth/login');
   };
 
-  const handleVisitorMode = () => {
+  const handleVisitorMode = async () => {
     setShowAccessModal(false);
-    router.push('/auth/login?visitor=true');
+    await setVisitorMode();
+    // Navegar para a rota que o usuário tentou acessar
+    if (pendingRoute) {
+      router.push(pendingRoute as any);
+      setPendingRoute(null);
+    }
   };
 
   const openWhatsApp = () => {

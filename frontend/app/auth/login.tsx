@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, LAYOUT } from '@/src/constants';
@@ -19,19 +19,11 @@ import { useAuth } from '@/src/contexts/AuthContext';
 
 export default function LoginScreen() {
   const { login, setVisitorMode } = useAuth();
-  const params = useLocalSearchParams();
-  const isVisitorMode = params.visitor === 'true';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-
-  useEffect(() => {
-    if (isVisitorMode) {
-      handleVisitorMode();
-    }
-  }, [isVisitorMode]);
 
   const handleLogin = async () => {
     if (!email || !password) {
@@ -52,16 +44,7 @@ export default function LoginScreen() {
 
   const handleVisitorMode = async () => {
     await setVisitorMode();
-    Alert.alert(
-      'Modo Visitante',
-      'Você está navegando como visitante. Preços e informações comerciais não serão exibidos.',
-      [
-        {
-          text: 'OK',
-          onPress: () => router.replace('/home'),
-        },
-      ]
-    );
+    router.replace('/home');
   };
 
   return (

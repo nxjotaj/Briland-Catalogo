@@ -121,15 +121,54 @@ export const mockProducts: Product[] = [
 export const apiService = {
   // Auth
   login: async (email: string, password: string): Promise<User> => {
-    // Mock implementation
-    return {
-      id: '1',
-      nome: 'Usuário Teste',
-      email,
-      role: 'user',
-      status: 'approved',
-      createdAt: new Date(),
-    };
+    // Mock implementation - reconhece usuários de teste
+    await new Promise(resolve => setTimeout(resolve, 500));
+    
+    const emailLower = email.toLowerCase().trim();
+    
+    // Admin user
+    if (emailLower === 'admin@briland.com' && password === 'admin123') {
+      return {
+        id: 'admin-1',
+        nome: 'Administrador BRILAND',
+        email: emailLower,
+        empresa: 'BRILAND',
+        cnpj: '00.000.000/0001-00',
+        telefone: '(21) 97363-6891',
+        role: 'admin',
+        status: 'approved',
+        createdAt: new Date(),
+      };
+    }
+    
+    // Regular approved user
+    if (emailLower === 'usuario@teste.com' && password === 'teste123') {
+      return {
+        id: 'user-1',
+        nome: 'Usuário Teste',
+        email: emailLower,
+        empresa: 'Empresa Teste LTDA',
+        cnpj: '00.000.000/0001-99',
+        telefone: '(21) 99999-9999',
+        role: 'user',
+        status: 'approved',
+        createdAt: new Date(),
+      };
+    }
+    
+    // Qualquer outro usuário (para fins de demo)
+    if (password.length >= 6) {
+      return {
+        id: 'user-' + Date.now(),
+        nome: 'Usuário Demo',
+        email: emailLower,
+        role: 'user',
+        status: 'approved',
+        createdAt: new Date(),
+      };
+    }
+    
+    throw new Error('Credenciais inválidas');
   },
   
   register: async (userData: Partial<User>): Promise<User> => {

@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import { User, AuthContextType } from '../types';
 import { apiService } from '../services/api';
 import { useStore } from '../store/useStore';
-import storage from '../utils/storage';
+import { storage } from '../utils/storage';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -28,14 +28,18 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const checkAuth = async () => {
     try {
-      const storedUser = await storage.getItem('user');
-      const visitorMode = await storage.getItem('visitorMode');
-      
-      if (storedUser) {
-        setUser(JSON.parse(storedUser));
+      const storedUser = await storage.getItem('user', '');
+      const visitorMode = await storage.getItem('visitorMode', false);
+
+      if (storedUser && typeof storedUser === 'string' && storedUser.length > 0) {
+        try {
+          setUser(JSON.parse(storedUser));
+        } catch (e) {
+          console.warn('Failed to parse stored user');
+        }
       }
-      
-      if (visitorMode === 'true') {
+
+      if (visitorMode === true) {
         setVisitorMode(true);
       }
     } catch (error) {
@@ -65,7 +69,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     try {
       setLoading(true);
       const user = await apiService.register(userData);
-      // Don't auto-login after register, user needs approval
       return user;
     } catch (error) {
       console.error('Register error:', error);
@@ -87,10 +90,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const setVisitorModeHandler = async () => {
     try {
-      await storage.setItem('visitorMode', 'true');
+      await storage.setItem('visitorMode', true);
       setVisitorMode(true);
     } catch (error) {
       console.error('Visitor mode error:', error);
+      // Mesmo se o storage falhar, ativa o modo visitante em memória
+      setVisitorMode(true);
     }
   };
 
