@@ -36,6 +36,10 @@ export default function RootLayout() {
         <Stack.Screen name="contact" />
         <Stack.Screen name="profile" />
         <Stack.Screen name="admin/dashboard" />
+        <Stack.Screen name="admin/products/index" />
+        <Stack.Screen name="admin/products/[id]" />
+        <Stack.Screen name="admin/categories/index" />
+        <Stack.Screen name="admin/users" />
       </Stack>
     </AuthProvider>
   );
